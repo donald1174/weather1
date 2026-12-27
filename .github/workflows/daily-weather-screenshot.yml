@@ -40,3 +40,32 @@ jobs:
             -F caption="바그다드·비스마야 날씨 · $(date -u +'%Y-%m-%d')" \
             -F photo=@screenshot.png
 
+  keep-alive:
+    # Check on scheduled runs only; a manual Telegram test does not write to the repo.
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: weather-repository-keep-alive
+      cancel-in-progress: false
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Keep workflow active after 30 days without commits
+        shell: bash
+        run: |
+          set -euo pipefail
+          last_commit=$(git log -1 --format=%ct)
+          age_days=$(( ($(date +%s) - last_commit) / 86400 ))
+          if (( age_days < 30 )); then
+            echo "Latest commit is ${age_days} days old; no keep-alive commit needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore: keep daily weather workflow active"
+          git push origin HEAD:refs/heads/main
